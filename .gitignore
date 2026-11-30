@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Entorno / secretos
+.env
+.env.*
+
+# Editores / SO
+.vscode/
+.idea/
+.DS_Store
