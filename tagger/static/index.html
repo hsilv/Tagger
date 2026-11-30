@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tagger</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e3e3de;
+    --accent: #1db954; --accent-ink: #0b3d1f; --warn: #c2410c; --sel: #eaf7ef;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141413; --panel: #1e1e1c; --text: #ececE8; --muted: #9a9a93; --line: #2f2f2c;
+            --accent: #1ed760; --accent-ink: #062b14; --warn: #fb923c; --sel: #1d3326; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; gap: 8px; align-items: center; padding: 10px 16px;
+           border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0 12px 0 0; }
+  input, select, button { font: inherit; color: inherit; }
+  input[type=text], input[type=password], input:not([type]) {
+    background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; width: 100%; }
+  button { background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+           padding: 6px 12px; cursor: pointer; white-space: nowrap; }
+  button:hover:not(:disabled) { border-color: var(--muted); }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  #dir { flex: 1; min-width: 200px; }
+  main { display: grid; grid-template-columns: minmax(260px, 380px) 1fr; height: calc(100vh - 53px); }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; height: auto; } }
+  #list { border-right: 1px solid var(--line); overflow: auto; background: var(--panel); }
+  .listbar { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px;
+             border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; position: sticky; top: 0; background: var(--panel); }
+  .file { padding: 8px 12px; border-bottom: 1px solid var(--line); cursor: pointer;
+          display: grid; grid-template-columns: 44px 1fr; gap: 10px; align-items: center; }
+  .file > div { min-width: 0; }
+  .thumb { width: 44px; height: 44px; border-radius: 4px; border: 1px solid var(--line); background: var(--bg);
+           object-fit: cover; display: grid; place-items: center; color: var(--muted); font-size: 18px; }
+  .file:hover { background: var(--bg); }
+  .file.sel { background: var(--sel); }
+  .file .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .badges { display: flex; gap: 4px; margin-top: 3px; }
+  .badge { font-size: 11px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .badge.miss { color: var(--warn); border-color: var(--warn); }
+  #editor { overflow: auto; padding: 16px; }
+  .empty { color: var(--muted); padding: 40px; text-align: center; }
+  .top { display: grid; grid-template-columns: 180px 1fr; gap: 16px; }
+  @media (max-width: 600px) { .top { grid-template-columns: 1fr; } }
+  .cover { width: 180px; height: 180px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg);
+           object-fit: cover; display: grid; place-items: center; color: var(--muted); overflow: hidden; }
+  .cover img { width: 100%; height: 100%; object-fit: cover; }
+  .pending { font-size: 12px; color: var(--accent); margin-top: 4px; }
+  .fields { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 12px; }
+  .fields label { display: block; font-size: 12px; color: var(--muted); }
+  .fields .wide { grid-column: span 2; }
+  .fields input.changed { border-color: var(--accent); }
+  #player { width: 100%; height: 40px; margin-bottom: 10px; }
+  .preview { margin-top: 10px; display: grid; gap: 4px; font-size: 13px; }
+  .preview div { display: grid; grid-template-columns: 60px 1fr; gap: 8px; }
+  .preview span { color: var(--muted); font-size: 12px; }
+  .preview b { font-weight: 500; word-break: break-word; }
+  .preview b.changed { color: var(--accent); }
+  section { margin-top: 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  section h2 { font-size: 13px; margin: 0 0 8px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .results { margin-top: 8px; display: grid; gap: 4px; }
+  .result { display: grid; grid-template-columns: 48px 1fr auto; gap: 10px; align-items: center;
+            padding: 6px; border-radius: 6px; cursor: pointer; border: 1px solid transparent; }
+  .result:hover { border-color: var(--line); background: var(--bg); }
+  .result img { width: 48px; height: 48px; border-radius: 4px; object-fit: cover; }
+  .result .sub { color: var(--muted); font-size: 12px; }
+  .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; position: sticky; bottom: 0;
+             padding: 10px 0; background: var(--bg); }
+  #status { font-size: 13px; color: var(--muted); margin-right: auto; align-self: center; }
+  #status.err { color: var(--warn); }
+  dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); width: min(460px, 92vw); }
+  dialog::backdrop { background: rgba(0,0,0,.4); }
+  dialog label { display: block; margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .hint { font-size: 12px; color: var(--muted); }
+  .sources { display: grid; gap: 4px; margin-bottom: 8px; }
+  .src { display: grid; grid-template-columns: 20px 36px 1fr auto; gap: 8px; align-items: center;
+         padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; }
+  .src img { width: 36px; height: 36px; border-radius: 4px; object-fit: cover; }
+  .src button { padding: 2px 8px; }
+  .ranking { display: grid; gap: 3px; margin-top: 10px; }
+  .ranking:empty { display: none; }
+  .rk { display: grid; grid-template-columns: 92px 1fr 120px; gap: 8px; align-items: center; font-size: 13px;
+        background: none; border: 0; padding: 2px 4px; text-align: left; border-radius: 4px; }
+  .rk:hover { background: var(--bg); }
+  .rk .bar { height: 10px; border-radius: 3px; background: var(--line); overflow: hidden; }
+  .rk .bar i { display: block; height: 100%; }
+  .rk .sub { color: var(--muted); font-size: 12px; text-align: right; }
+  .rk.main { font-weight: 600; }
+  #spectrum canvas { width: 100%; height: 260px; display: block; margin-top: 10px; cursor: pointer;
+                     border-radius: 6px; background: var(--bg); }
+</style>
+</head>
+<body>
+<header>
+  <h1>🏷️ Tagger</h1>
+  <input id="dir" placeholder="Carpeta con audio, p. ej. /mnt/c/Users/tu_usuario/Music/Remixes">
+  <button id="browse" class="primary">📂 Elegir carpeta…</button>
+  <button id="open">Abrir</button>
+  <button id="settingsBtn">⚙️ Spotify</button>
+</header>
+
+<main>
+  <div id="list">
+    <div class="listbar"><span id="count">Sin carpeta</span>
+      <label><input type="checkbox" id="onlyMissing"> solo incompletos</label></div>
+    <div id="files"></div>
+  </div>
+  <div id="editor"><div class="empty">Abre una carpeta y elige un archivo.</div></div>
+</main>
+
+<dialog id="settings">
+  <form method="dialog">
+    <h3 style="margin-top:0">Credenciales de Spotify</h3>
+    <p class="hint">Crea una app en <b>developer.spotify.com/dashboard</b> y copia su Client ID y Client Secret.
+      Se guardan solo en este equipo (~/.config/tagger/config.json).</p>
+    <label>Client ID <input id="cid" autocomplete="off"></label>
+    <label>Client Secret <input id="csecret" type="password" autocomplete="off"></label>
+    <label>Notación de Key al guardar
+      <select id="notation"><option value="musical">Musical (Am, F#)</option>
+        <option value="camelot">Camelot (8A, 2B)</option></select></label>
+    <p id="setMsg" class="hint"></p>
+    <div class="row" style="justify-content:flex-end">
+      <button value="cancel">Cerrar</button>
+      <button id="testCreds" type="button">Probar</button>
+      <button id="saveCreds" type="button" class="primary">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<template id="editorTpl">
+  <div class="top">
+    <div>
+      <div class="cover" id="cover">Sin carátula</div>
+      <div class="pending" id="coverPending"></div>
+      <div class="row" style="margin-top:6px">
+        <button id="uploadBtn" type="button">Subir imagen…</button>
+        <input id="uploadInput" type="file" accept="image/jpeg,image/png" hidden>
+      </div>
+    </div>
+    <div>
+      <div id="fname" style="font-weight:600;margin-bottom:8px;word-break:break-all"></div>
+      <audio id="player" controls preload="metadata"></audio>
+      <div class="fields" id="fields"></div>
+      <div class="preview">
+        <div><span>Título</span><b id="pvTitle"></b></div>
+        <div><span>Archivo</span><b id="pvFile"></b></div>
+      </div>
+    </div>
+  </div>
+
+  <section>
+    <div class="row" style="justify-content:space-between">
+      <h2>Buscar en Spotify</h2>
+      <label class="hint"><input type="checkbox" id="mashup"> Mashup (combinar varias canciones)</label>
+    </div>
+    <div id="sources" class="sources" hidden></div>
+    <form class="row" id="searchForm">
+      <input id="q" placeholder="Enlace de Spotify (open.spotify.com/track/…) o texto a buscar"><button class="primary">Aplicar / Buscar</button>
+    </form>
+    <div class="results" id="results"></div>
+  </section>
+
+  <section>
+    <h2>Análisis de audio</h2>
+    <div class="row">
+      <button id="analyzeBtn" type="button">Analizar BPM y Key</button>
+      <button id="spectrumBtn" type="button" disabled>Ver espectro tonal</button>
+      <span id="analysis" class="hint"></span>
+    </div>
+    <div id="ranking" class="ranking"></div>
+    <div id="spectrum" hidden>
+      <canvas id="chromaCanvas" aria-label="Cromagrama: intensidad de cada nota a lo largo de la canción, con la key de cada sección arriba"></canvas>
+      <p class="hint">Arriba: key ganadora cada 4 compases. Abajo: intensidad de cada nota (más claro = más presente). Haz clic para saltar a ese punto.</p>
+    </div>
+  </section>
+
+  <div class="actions">
+    <span id="status"></span>
+    <button id="revert" type="button">Descartar cambios</button>
+    <button id="save" type="button" class="primary">Guardar en el archivo</button>
+  </div>
+</template>
+
+<script>
+// "name" and "version" are not tags: they compose the title tag and the file name.
+const FIELDS = [
+  ["name", "Nombre original"], ["version", "Versión / Tagging (Extended Edit, Acapella Outro…)"],
+  ["artist", "Artista(s)", "wide"], ["album", "Álbum"], ["albumartist", "Artista del álbum"],
+  ["genre", "Género"], ["label", "Sello"], ["date", "Fecha"], ["isrc", "ISRC"],
+  ["tracknumber", "Pista"], ["discnumber", "Disco"], ["bpm", "BPM"], ["key", "Key"],
+];
+const $ = (s, el = document) => el.querySelector(s);
+let files = [], current = null, pendingCover = null, settings = {};
+
+async function api(url, opts = {}) {
+  if (opts.json) { opts.method ??= "POST"; opts.headers = {"Content-Type": "application/json"}; opts.body = JSON.stringify(opts.json); }
+  const r = await fetch(url, opts);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || `Error ${r.status}`);
+  return data;
+}
+const qs = o => new URLSearchParams(o).toString();
+function status(msg, err = false) { const s = $("#status"); if (s) { s.textContent = msg; s.className = err ? "err" : ""; } }
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function missing(f) { return f.error || !f.has_cover || !f.tags.bpm || !f.tags.key || !f.tags.title || !f.tags.artist; }
+
+// ------------------------------------------------------------ settings
+async function loadSettings() {
+  settings = await api("/api/settings");
+  $("#cid").value = settings.client_id;
+  $("#csecret").placeholder = settings.has_secret ? "•••••••• (guardado, deja vacío para mantener)" : "";
+  $("#notation").value = settings.key_notation;
+  if (!settings.client_id || !settings.has_secret) $("#settings").showModal();
+}
+async function saveSettings() {
+  settings = await api("/api/settings", {json: {client_id: $("#cid").value, client_secret: $("#csecret").value, key_notation: $("#notation").value}});
+  $("#csecret").value = "";
+  $("#csecret").placeholder = settings.has_secret ? "•••••••• (guardado, deja vacío para mantener)" : "";
+}
+$("#settingsBtn").onclick = () => { $("#setMsg").textContent = ""; $("#settings").showModal(); };
+$("#saveCreds").onclick = async () => {
+  try { await saveSettings(); $("#setMsg").textContent = "Guardado ✓"; } catch (e) { $("#setMsg").textContent = e.message; }
+};
+$("#testCreds").onclick = async () => {
+  $("#setMsg").textContent = "Probando…";
+  try { await saveSettings(); await api("/api/settings/test", {method: "POST"}); $("#setMsg").textContent = "Conexión con Spotify OK ✓"; }
+  catch (e) { $("#setMsg").textContent = e.message; }
+};
+
+// ------------------------------------------------------------ file list
+async function openDir() {
+  const dir = $("#dir").value.trim();
+  if (!dir) return;
+  try { localStorage.setItem("tagger.dir", dir); } catch {}
+  $("#count").textContent = "Cargando…";
+  try { files = await api("/api/files?" + qs({dir})); renderList(); }
+  catch (e) { $("#count").textContent = e.message; files = []; $("#files").innerHTML = ""; }
+}
+function renderList() {
+  const only = $("#onlyMissing").checked;
+  const shown = files.filter(f => !only || missing(f));
+  $("#count").textContent = `${files.length} archivos · ${files.filter(missing).length} incompletos`;
+  $("#files").innerHTML = shown.map(f => {
+    const b = f.error ? `<span class="badge miss">error</span>` : [
+      [f.has_cover, "carátula"], [f.tags.bpm, f.tags.bpm ? f.tags.bpm + " BPM" : "BPM"], [f.tags.key, f.tags.key || "Key"],
+      [f.tags.title && f.tags.artist, "tags"]].map(([ok, t]) => `<span class="badge ${ok ? "" : "miss"}">${esc(t)}</span>`).join("");
+    // Lazy-loaded so big folders only fetch the covers in view; mtime changes on every save.
+    const thumb = f.has_cover
+      ? `<img class="thumb" loading="lazy" alt="" src="/api/file/cover?${qs({path: f.path, v: f.mtime})}">`
+      : `<span class="thumb">♪</span>`;
+    return `<div class="file ${current?.path === f.path ? "sel" : ""}" data-path="${esc(f.path)}">${thumb}
+      <div><div class="name" title="${esc(f.name)}">${esc(f.tags?.artist && f.tags?.title ? `${f.tags.artist} – ${f.tags.title}` : f.name)}</div>
+      <div class="badges">${b}</div></div></div>`;
+  }).join("");
+}
+$("#files").onclick = e => { const el = e.target.closest(".file"); if (el) selectFile(el.dataset.path); };
+$("#open").onclick = openDir;
+$("#browse").onclick = async () => {
+  const btn = $("#browse"); btn.disabled = true; btn.textContent = "Elige en la ventana de Windows…";
+  try {
+    const {dir} = await api("/api/pick-folder", {json: {initial: $("#dir").value.trim()}});
+    if (dir) { $("#dir").value = dir; openDir(); }
+  } catch (e) { $("#count").textContent = e.message; }
+  finally { btn.disabled = false; btn.textContent = "📂 Elegir carpeta…"; }
+};
+$("#dir").onkeydown = e => { if (e.key === "Enter") openDir(); };
+$("#onlyMissing").onchange = renderList;
+
+// ------------------------------------------------------------ naming
+// Title: "KEY BPM - Name (Version)"   File: "KEY BPM - Artist(s) - Name - Version.ext"
+const KEY_RE = /^([A-G][#b]?m?|1[0-2][AB]|[1-9][AB])$/;
+const VERSION_RE = /\b(mix|remix|edit|version|dub|vip|rework|bootleg|flip|instrumental|acapella|a capella|extended|intro|outro|remaster(ed)?|live|radio|mashup)\b/i;
+
+function splitVersion(title, anyParens = false) {
+  const dash = title.match(/^(.+?) - (.+)$/);
+  if (dash) return [dash[1], dash[2]];
+  const par = title.match(/^(.+?)\s*\(([^()]+)\)\s*$/);
+  if (par && (anyParens || VERSION_RE.test(par[2]))) return [par[1], par[2]];
+  return [title, ""];
+}
+// Recover name/version from a title tag, recognising titles this app already wrote.
+function parseTitle(title = "") {
+  const m = title.match(/^(\S+) (\d+(?:\.\d+)?) - (.+)$/);
+  if (m && KEY_RE.test(m[1])) {
+    const par = m[3].match(/^(.+?)\s*\(([^()]+)\)\s*$/);
+    return {name: par ? par[1] : m[3], version: par ? par[2] : ""};
+  }
+  const [name, version] = splitVersion(title);
+  return {name, version};
+}
+function composed(v) {
+  const prefix = [v.key, v.bpm].filter(Boolean).join(" ");
+  if (!v.name) return {title: null, file: null};
+  return {
+    title: (prefix ? prefix + " - " : "") + v.name + (v.version ? ` (${v.version})` : ""),
+    file: [prefix, v.artist, v.name, v.version].filter(Boolean).join(" - "),
+  };
+}
+function values() {
+  const v = {};
+  document.querySelectorAll("#fields input").forEach(i => v[i.dataset.k] = i.value.trim());
+  return v;
+}
+function stem(name) { return name.replace(/\.[^.]+$/, ""); }
+function updatePreview() {
+  const c = composed(values());
+  const title = c.title ?? current.tags.title, file = c.file ?? stem(current.name);
+  $("#pvTitle").textContent = title || "—";
+  $("#pvTitle").classList.toggle("changed", title !== current.tags.title);
+  $("#pvFile").textContent = file + current.name.slice(stem(current.name).length);
+  $("#pvFile").classList.toggle("changed", file !== stem(current.name));
+}
+
+// ------------------------------------------------------------ editor
+let orig = {};  // tags + name/version as loaded, for change detection
+function selectFile(path) {
+  const f = files.find(f => f.path === path);
+  if (!f) return;
+  if (f.error) { $("#editor").innerHTML = `<div class="empty">No se pudo leer: ${esc(f.error)}</div>`; return; }
+  current = f; pendingCover = null; sources = []; autoVersion = "";
+  orig = {...f.tags, ...parseTitle(f.tags.title)};
+  renderList();
+  const ed = $("#editor");
+  ed.innerHTML = ""; ed.append($("#editorTpl").content.cloneNode(true));
+  $("#fname").textContent = f.name;
+  $("#player").src = `/api/file/audio?${qs({path: f.path})}`;
+  $("#player").onerror = () => status("El navegador no puede reproducir este archivo.", true);
+  $("#fields").innerHTML = FIELDS.map(([k, label, cls]) =>
+    `<div class="${cls || ""}"><label>${label}<input data-k="${k}" value="${esc(orig[k])}"></label></div>`).join("");
+  $("#fields").oninput = e => { e.target.classList.toggle("changed", e.target.value !== (orig[e.target.dataset.k] || "")); updatePreview(); };
+  updatePreview();
+  showCover(f.has_cover ? `/api/file/cover?${qs({path: f.path, v: f.mtime})}` : null);
+  const t = f.tags;
+  $("#q").value = t.artist && orig.name ? `${t.artist} ${orig.name}` : stem(f.name).replace(/[_]+/g, " ");
+  $("#searchForm").onsubmit = e => { e.preventDefault(); search(); };
+  $("#mashup").onchange = () => {  // leaving mashup mode keeps only the first track
+    if (!$("#mashup").checked && sources.length > 1) { sources = sources.slice(0, 1); applySources(); } else renderSources();
+  };
+  $("#analyzeBtn").onclick = analyze;
+  $("#spectrumBtn").onclick = toggleSpectrum;
+  $("#chromaCanvas").onclick = e => {
+    if (!lastAnalysis) return;
+    const rect = e.currentTarget.getBoundingClientRect(), labelW = 28;
+    const frac = (e.clientX - rect.left - labelW) / (rect.width - labelW);
+    if (frac >= 0) { $("#player").currentTime = frac * lastAnalysis.duration; drawSpectrum(); }
+  };
+  $("#player").ontimeupdate = () => drawSpectrum();
+  if (lastAnalysis?.path === f.path) { renderRanking(lastAnalysis); $("#spectrumBtn").disabled = false; }
+  else lastAnalysis = null;
+  $("#save").onclick = save;
+  $("#revert").onclick = () => selectFile(current.path);
+  $("#uploadBtn").onclick = () => $("#uploadInput").click();
+  $("#uploadInput").onchange = uploadCover;
+}
+function showCover(src, note = "") {
+  $("#cover").innerHTML = src ? `<img src="${esc(src)}" alt="Carátula">` : "Sin carátula";
+  $("#coverPending").textContent = note;
+}
+function setField(k, v) {
+  const el = $(`#fields input[data-k="${k}"]`);
+  if (!el) return;
+  el.value = v ?? ""; el.classList.toggle("changed", el.value !== (orig[k] || ""));
+  updatePreview();
+}
+
+async function search() {
+  const q = $("#q").value.trim(); if (!q) return;
+  // Track link (open.spotify.com/[intl-xx/]track/ID?si=…) or URI (spotify:track:ID): apply it directly.
+  const link = q.match(/(?:open\.spotify\.com\/(?:intl-[\w-]+\/)?track\/|spotify:track:)([A-Za-z0-9]{22})/);
+  if (link) { $("#results").innerHTML = ""; await applyTrack(link[1]); return; }
+  if (/spotify\.com|spotify:/.test(q)) {
+    $("#results").innerHTML = `<span class="hint" style="color:var(--warn)">El enlace debe ser de una canción (…/track/…), no de un álbum o playlist.</span>`;
+    return;
+  }
+  $("#results").innerHTML = `<span class="hint">Buscando…</span>`;
+  try {
+    const items = await api("/api/spotify/search?" + qs({q}));
+    $("#results").innerHTML = items.length ? items.map(t => {
+      const d = t.duration_ms ? `${Math.floor(t.duration_ms / 60000)}:${String(Math.floor(t.duration_ms / 1000) % 60).padStart(2, "0")}` : "";
+      return `<div class="result" data-id="${esc(t.id)}">${t.thumb ? `<img src="${esc(t.thumb)}" alt="">` : "<span></span>"}
+        <div><div>${esc(t.title)}</div><div class="sub">${esc(t.artist)} · ${esc(t.album)} · ${esc(t.date.slice(0, 4))}</div></div>
+        <span class="sub">${d}</span></div>`;
+    }).join("") : `<span class="hint">Sin resultados. Prueba quitando "remix" o el nombre del remixer.</span>`;
+    $("#results").onclick = e => { const el = e.target.closest(".result"); if (el) applyTrack(el.dataset.id); };
+  } catch (e) { $("#results").innerHTML = `<span class="hint" style="color:var(--warn)">${esc(e.message)}</span>`; }
+}
+// Spotify tracks applied to the current file. One track normally; several in mashup mode.
+let sources = [], autoVersion = "";
+async function applyTrack(id) {
+  status("Cargando datos de Spotify…");
+  try {
+    const {tags, cover_url} = await api(`/api/spotify/track/${encodeURIComponent(id)}`);
+    let cover = null;
+    if (cover_url) {
+      // The browser (Windows networking) downloads the cover; the server only edits files.
+      const r = await fetch(cover_url);
+      if (!r.ok) throw new Error(`No se pudo descargar la carátula (${r.status})`);
+      cover = await readDataUrl(await r.blob());
+    }
+    const src = {id, tags, cover};
+    if (!$("#mashup").checked) sources = [src];
+    else if (!sources.some(s => s.id === id)) sources.push(src);
+    $("#q").value = "";
+    await applySources();
+    // BPM and key always come from our own analysis, never from Spotify.
+    const v = values();
+    if (!v.bpm || !v.key) await analyze();
+  } catch (e) { status(e.message, true); }
+}
+
+// Merge the metadata of all sources into the form and build the (collage) cover.
+async function applySources() {
+  renderSources();
+  if (!sources.length) return;
+  const uniq = (key, sep = ", ") => [...new Set(sources.flatMap(s => (s.tags[key] || "").split(sep)).map(x => x.trim()).filter(Boolean))].join(sep);
+  const single = sources.length === 1, parts = sources.map(s => splitVersion(s.tags.title));
+  setField("name", parts.map(p => p[0]).join(" x "));
+  for (const k of ["artist", "albumartist", "genre", "label"]) setField(k, uniq(k));
+  setField("album", uniq("album", " / "));
+  setField("date", sources.map(s => s.tags.date || "").sort().at(-1));  // most recent release
+  for (const k of ["tracknumber", "discnumber", "isrc"]) setField(k, single ? sources[0].tags[k] : "");  // per-recording only
+  // Version: keep what the user typed; otherwise propose Spotify's version, or "Mashup".
+  const cur = $('#fields input[data-k="version"]').value.trim();
+  if (!cur || cur === autoVersion) { autoVersion = single ? parts[0][1] : "Mashup"; setField("version", autoVersion); }
+  const covers = sources.map(s => s.cover).filter(Boolean);
+  if (covers.length) setCover(covers.length === 1 ? covers[0] : await collage(covers),
+    covers.length === 1 ? "Nueva carátula de Spotify (sin guardar)" : `Collage de ${covers.length} carátulas (sin guardar)`);
+  status(single ? "Datos aplicados. Revisa y guarda." : `Mashup de ${sources.length} canciones aplicado. Revisa y guarda.`);
+}
+function renderSources() {
+  const box = $("#sources");
+  box.hidden = !$("#mashup").checked;
+  box.innerHTML = sources.length ? sources.map((s, i) => `
+    <div class="src"><span class="hint">${i + 1}</span>${s.cover ? `<img src="${s.cover}" alt="">` : "<span></span>"}
+      <span>${esc(s.tags.artist)} – ${esc(s.tags.title)}</span>
+      <button type="button" data-i="${i}" title="Quitar">✕</button></div>`).join("")
+    : `<span class="hint">Pega el enlace de cada canción del mashup, una por una.</span>`;
+  box.onclick = e => { const b = e.target.closest("button[data-i]"); if (b) { sources.splice(+b.dataset.i, 1); applySources(); } };
+}
+
+// Square collage: n covers in a grid of ceil(sqrt(n)) columns; the last row stretches to fill the width.
+// 2 -> two halves, 3 -> two on top + one below, 4 -> 2x2, 5-6 -> 3 columns...
+async function collage(dataUrls, size = 1000) {
+  const imgs = await Promise.all(dataUrls.map(u => new Promise((ok, fail) => {
+    const im = new Image(); im.onload = () => ok(im); im.onerror = () => fail(new Error("Carátula ilegible")); im.src = u;
+  })));
+  const cv = document.createElement("canvas"); cv.width = cv.height = size;
+  const g = cv.getContext("2d");
+  const cols = Math.ceil(Math.sqrt(imgs.length)), rows = Math.ceil(imgs.length / cols), cellH = size / rows;
+  imgs.forEach((im, i) => {
+    const row = Math.floor(i / cols), inRow = row === rows - 1 ? imgs.length - row * cols : cols;
+    const cellW = size / inRow, x = (i - row * cols) * cellW, y = row * cellH;
+    // Centre-crop the cover to the cell's aspect ratio.
+    const scale = Math.max(cellW / im.width, cellH / im.height), sw = cellW / scale, sh = cellH / scale;
+    g.drawImage(im, (im.width - sw) / 2, (im.height - sh) / 2, sw, sh, x, y, cellW, cellH);
+  });
+  return cv.toDataURL("image/jpeg", 0.92);
+}
+function readDataUrl(blob) {
+  return new Promise((ok, fail) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => fail(fr.error); fr.readAsDataURL(blob); });
+}
+function setCover(dataUrl, note) {  // pendingCover holds the image bytes the server will embed
+  pendingCover = {base64: dataUrl.split(",")[1]};
+  showCover(dataUrl, note);
+}
+async function uploadCover(e) {
+  const file = e.target.files[0]; if (!file) return;
+  setCover(await readDataUrl(file), "Imagen subida (sin guardar)");
+}
+let lastAnalysis = null;
+async function analyze() {
+  const btn = $("#analyzeBtn"), path = current.path;
+  btn.disabled = true; $("#analysis").textContent = "Analizando… (puede tardar unos segundos)";
+  try {
+    const r = await api("/api/analyze", {json: {path}});
+    if (current.path !== path) return;
+    lastAnalysis = {...r, path};
+    setField("bpm", Math.round(r.bpm));
+    setKey(r);
+    $("#analysis").textContent = `${r.bpm} BPM (confianza ${r.bpm_confidence}) · ${r.musical} / ${r.camelot} (fuerza ${r.key_strength})`;
+    renderRanking(r);
+    $("#spectrumBtn").disabled = false;
+    if (!$("#spectrum").hidden) drawSpectrum();
+  } catch (e) { $("#analysis").textContent = e.message; }
+  finally { btn.disabled = false; }
+}
+function setKey(k) { setField("key", settings.key_notation === "camelot" ? k.camelot : k.musical); }
+
+// ------------------------------------------------------------ key ranking & spectrum
+// Camelot wheel colours: number -> hue (neighbours on the wheel look alike), A (minor) darker than B (major).
+function keyColor(camelot, alpha = 1) {
+  const n = parseInt(camelot), minor = camelot.endsWith("A");
+  return `hsla(${(n - 1) * 30}, 65%, ${minor ? 42 : 60}%, ${alpha})`;
+}
+function renderRanking(r) {
+  const rows = r.ranking.slice(0, 6).map(k => `
+    <button type="button" class="rk ${k.camelot === r.camelot ? "main" : ""}" data-camelot="${esc(k.camelot)}" data-musical="${esc(k.musical)}"
+            title="Usar ${esc(k.camelot)} (${esc(k.musical)}) como key">
+      <span>${esc(k.camelot)} · ${esc(k.musical)}${k.camelot === r.camelot ? " ★" : ""}</span>
+      <span class="bar"><i style="width:${(k.share * 100).toFixed(1)}%;background:${keyColor(k.camelot)}"></i></span>
+      <span class="sub">${Math.round(k.share * 100)}% · fuerza ${k.strength.toFixed(2)}</span>
+    </button>`).join("");
+  $("#ranking").innerHTML = `<div class="hint">Keys por secciones (★ = detección global). Clic para usarla:</div>${rows}`;
+  $("#ranking").onclick = e => { const b = e.target.closest(".rk"); if (b) setKey(b.dataset); };
+}
+function drawSpectrum() {
+  const r = lastAnalysis, cv = $("#chromaCanvas");
+  if (!r || $("#spectrum").hidden) return;
+  const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const g = cv.getContext("2d"); g.scale(dpr, dpr);
+  const css = getComputedStyle(document.documentElement), ink = css.getPropertyValue("--text"), muted = css.getPropertyValue("--muted");
+  const labelW = 28, bandH = 26, top = bandH + 6, rows = 12, rowH = (H - top) / rows, plotW = W - labelW;
+  const x = sec => labelW + sec / r.duration * plotW;
+  g.clearRect(0, 0, W, H);
+  g.font = "11px system-ui, sans-serif"; g.textBaseline = "middle";
+  // Section band
+  for (const s of r.sections) {
+    if (!s.camelot) continue;
+    const x0 = x(s.start), w = Math.max(1, x(s.end) - x0);
+    g.fillStyle = keyColor(s.camelot); g.fillRect(x0, 0, w - 1, bandH);
+    if (w > 26) { g.fillStyle = "#fff"; g.textAlign = "center"; g.fillText(s.camelot, x0 + w / 2, bandH / 2); }
+  }
+  // Chromagram (C at the bottom, B on top)
+  const cols = r.chroma.data, cw = plotW / cols.length;
+  cols.forEach((col, i) => col.forEach((v, n) => {
+    g.fillStyle = `rgba(30, 215, 96, ${v * v})`;  // squared so dominant notes stand out
+    g.fillRect(labelW + i * cw, top + (rows - 1 - n) * rowH, Math.ceil(cw), Math.ceil(rowH));
+  }));
+  g.fillStyle = muted; g.textAlign = "right";
+  r.chroma.notes.forEach((n, i) => g.fillText(n, labelW - 6, top + (rows - 1 - i) * rowH + rowH / 2));
+  // Playhead
+  const t = $("#player")?.currentTime || 0;
+  if (t > 0) { g.fillStyle = ink; g.fillRect(x(t), 0, 1.5, H); }
+}
+function toggleSpectrum() {
+  const sp = $("#spectrum"); sp.hidden = !sp.hidden;
+  $("#spectrumBtn").textContent = sp.hidden ? "Ver espectro tonal" : "Ocultar espectro";
+  drawSpectrum();
+}
+addEventListener("resize", () => drawSpectrum());
+async function save() {
+  const v = values(), tags = {};
+  for (const [k, val] of Object.entries(v))
+    if (k !== "name" && k !== "version" && val !== (current.tags[k] || "")) tags[k] = val;
+  const c = composed(v);
+  if (c.title !== null && c.title !== current.tags.title) tags.title = c.title;
+  const filename = c.file !== null && c.file !== stem(current.name) ? c.file : null;
+  if (!Object.keys(tags).length && !pendingCover && !filename) { status("No hay cambios."); return; }
+  $("#save").disabled = true; status("Guardando…");
+  // Release the player's stream so the file is not held open while it is replaced.
+  const player = $("#player"), src = player.src, time = player.currentTime, playing = !player.paused;
+  player.pause(); player.removeAttribute("src"); player.load();
+  const resume = p => p.addEventListener("loadedmetadata", () => { p.currentTime = time; if (playing) p.play(); }, {once: true});
+  try {
+    const updated = await api("/api/save", {json: {path: current.path, tags, filename,
+      cover_base64: pendingCover?.base64 ?? null}});
+    const i = files.findIndex(f => f.path === current.path);
+    if (lastAnalysis?.path === current.path) lastAnalysis.path = updated.path;  // keep analysis across rename
+    files[i] = updated;
+    selectFile(updated.path);  // rebuilds the editor; resume playback where it was
+    resume($("#player"));
+    status("Guardado ✓");
+  } catch (e) {
+    status(e.message, true); $("#save").disabled = false;
+    resume(player); player.src = src;
+  }
+}
+
+try { $("#dir").value = localStorage.getItem("tagger.dir") || ""; } catch {}
+loadSettings();
+if ($("#dir").value) openDir();
+</script>
+</body>
+</html>
